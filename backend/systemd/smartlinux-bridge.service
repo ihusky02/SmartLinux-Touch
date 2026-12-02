@@ -1,0 +1,13 @@
+[Unit]
+Description=Smart-Linux Touch Bridge Daemon (oFono, BlueZ HFP, history-service, nuntium, Notifications, WebSocket)
+After=graphical-session.target dbus.service
+
+[Service]
+Type=simple
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/bin/sh -c 'CLICK_DIR="$(command -v click >/dev/null 2>&1 && click pkgdir smartlinux.ihusky02 2>/dev/null || true)"; if [ -n "$CLICK_DIR" ] && [ -f "$CLICK_DIR/backend/daemon.py" ]; then export PYTHONPATH="$CLICK_DIR"; exec /usr/bin/python3 "$CLICK_DIR/backend/daemon.py"; elif [ -f %h/.local/share/smartlinux.ihusky02/app/backend/daemon.py ]; then export PYTHONPATH=%h/.local/share/smartlinux.ihusky02/app; exec /usr/bin/python3 %h/.local/share/smartlinux.ihusky02/app/backend/daemon.py; else export PYTHONPATH=%h/SmartLinux-Touch; exec /usr/bin/python3 %h/SmartLinux-Touch/backend/daemon.py; fi'
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

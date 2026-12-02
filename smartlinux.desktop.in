@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Smart-Linux Touch
+Comment=Ubuntu Desktop companion bridge for Ubuntu Touch (Calls, Bluetooth HFP, SMS/MMS, Notifications)
+Exec=bin/smartlinux-touch %U
+Icon=assets/logo.svg
+Terminal=false
+Type=Application
+X-Lomiri-Touch=true
+X-Ubuntu-Touch=true

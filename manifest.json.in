@@ -1,0 +1,15 @@
+{
+    "name": "smartlinux.ihusky02",
+    "description": "Smart-Linux Touch companion bridge for Ubuntu Desktop (Calls + Bluetooth HFP, SMS/MMS/Emoji, Notifications, QR skeyx pairing)",
+    "architecture": "@CLICK_ARCH@",
+    "title": "Smart-Linux Touch",
+    "hooks": {
+        "smartlinux": {
+            "apparmor": "smartlinux.apparmor",
+            "desktop": "smartlinux.desktop"
+        }
+    },
+    "version": "0.1.0",
+    "maintainer": "iHusky02 <ihusky02@users.noreply.github.com>",
+    "framework": "@CLICK_FRAMEWORK@"
+}

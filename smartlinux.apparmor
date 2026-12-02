@@ -1,0 +1,11 @@
+{
+    "template": "unconfined",
+    "policy_groups": [
+        "networking",
+        "camera",
+        "audio",
+        "connectivity",
+        "content_exchange"
+    ],
+    "policy_version": "@APPARMOR_POLICY@"
+}

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#8BD5FF"/>
+      <stop offset="100%" stop-color="#247FD8"/>
+    </linearGradient>
+    <linearGradient id="phoneGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#EAF6FF"/>
+    </linearGradient>
+    <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#E95420"/>
+      <stop offset="100%" stop-color="#C8552E"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="224" height="224" rx="52" fill="url(#bgGrad)"/>
+  <rect x="58" y="42" width="94" height="166" rx="18" fill="url(#phoneGrad)"/>
+  <rect x="68" y="58" width="74" height="124" rx="8" fill="#1E293B" opacity="0.12"/>
+  <circle cx="105" cy="194" r="5" fill="#247FD8"/>
+  <path d="M162 90C130 90 105 110 105 135C105 148 112 160 124 168L118 189C117 192 120 194 123 193L146 181C151 182 156 183 162 183C194 183 219 163 219 138C219 110 194 90 162 90Z" fill="#FFFFFF"/>
+  <rect x="131" y="122" width="62" height="10" rx="5" fill="url(#accentGrad)"/>
+  <rect x="131" y="142" width="44" height="10" rx="5" fill="#4AAEF8"/>
+  <circle cx="192" cy="70" r="18" fill="url(#accentGrad)"/>
+  <path d="M185 70L190 75L200 65" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

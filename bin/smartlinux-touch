@@ -1,0 +1,44 @@
+#!/bin/sh
+set -eu
+
+SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+APP_DIR="$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)"
+export PYTHONPATH="$APP_DIR${PYTHONPATH:+:$PYTHONPATH}"
+
+PORT="${SMARTLINUX_PORT:-48722}"
+CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/smartlinux.ihusky02"
+mkdir -p "$CACHE_DIR"
+
+daemon_is_up() {
+    python3 -c "
+import urllib.request, sys
+try:
+    with urllib.request.urlopen('http://127.0.0.1:${PORT}/health', timeout=0.6) as r:
+        sys.exit(0 if r.status == 200 else 1)
+except Exception:
+    sys.exit(1)
+" >/dev/null 2>&1
+}
+
+if ! daemon_is_up; then
+    nohup python3 "$APP_DIR/backend/daemon.py" --port "$PORT" > "$CACHE_DIR/daemon.log" 2>&1 &
+    i=0
+    while [ "$i" -lt 20 ]; do
+        if daemon_is_up; then
+            break
+        fi
+        i=$((i + 1))
+        sleep 0.15
+    done
+fi
+
+export SMARTLINUX_DAEMON_URL="http://127.0.0.1:${PORT}"
+
+if command -v qmlscene >/dev/null 2>&1; then
+    exec qmlscene -I "$APP_DIR/qml" "$@" "$APP_DIR/qml/Main.qml"
+elif command -v qml >/dev/null 2>&1; then
+    exec qml -I "$APP_DIR/qml" "$@" "$APP_DIR/qml/Main.qml"
+else
+    echo "Error: neither qmlscene nor qml found in PATH." >&2
+    exit 1
+fi
