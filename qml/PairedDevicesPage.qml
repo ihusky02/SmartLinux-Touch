@@ -110,7 +110,7 @@ Page {
                 wrapMode: Text.WordWrap
                 fontSize: Label.Small
                 color: theme.palette.normal.backgroundSecondaryText
-                text: "Magazyn skeyx: " + (rootRef && rootRef.appState.skeyx_dir ? rootRef.appState.skeyx_dir : "~/.local/share/smartlinux.ihusky02/skeyx")
+                text: "Magazyn skeyx: " + (rootRef && rootRef.appState.skeyx_dir ? rootRef.appState.skeyx_dir : "~/.local/share/smartlinux-touch/skeyx")
             }
 
             Label {

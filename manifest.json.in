@@ -1,5 +1,5 @@
 {
-    "name": "smartlinux.ihusky02",
+    "name": "smartlinux-touch",
     "description": "Smart-Linux Touch companion bridge for Ubuntu Desktop (Calls + Bluetooth HFP, SMS/MMS/Emoji, Notifications, QR skeyx pairing)",
     "architecture": "@CLICK_ARCH@",
     "title": "Smart-Linux Touch",

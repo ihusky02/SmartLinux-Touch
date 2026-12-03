@@ -1,10 +1,10 @@
-# Smart-Linux Touch (`smartlinux.ihusky02`)
+# Smart-Linux Touch (`smartlinux-touch`)
 
 Aplikacja towarzysząca oraz usługa mostka dla **Ubuntu Touch (24.04 Noble / 20.04 Focal, Lomiri)** zapewniająca bezpieczną, dwukierunkową integrację z aplikacją desktopową **Smart-Linux** (`io.github.ihusky02.smartlinux`).
 
 ## Architektura i bezpieczeństwo
 
-- **Parowanie QR + `skeyx`:** wymiana `X25519` + 256-bitowy `qr_nonce` + `HKDF-SHA256` z solą `SHA256("SmartLinux-MAC-BIND|" + sorted_mac_pair)`. Zaszyfrowany zapis (`AES-256-GCM` + `Argon2id`, fallback `Scrypt` oraz czysto-pythonowy fallback kryptograficzny) w `~/.local/share/smartlinux.ihusky02/skeyx/` (`chmod 700/600`). Obsługuje `key_generation`, reinstalację OS na PC lub telefonie (`/api/v1/pair/verify`) i zdalne rozparowanie (`DELETE /api/v1/pair`).
+- **Parowanie QR + `skeyx`:** wymiana `X25519` + 256-bitowy `qr_nonce` + `HKDF-SHA256` z solą `SHA256("SmartLinux-MAC-BIND|" + sorted_mac_pair)`. Zaszyfrowany zapis (`AES-256-GCM` + `Argon2id`, fallback `Scrypt` oraz czysto-pythonowy fallback kryptograficzny) w `~/.local/share/smartlinux-touch/skeyx/` (`chmod 700/600`). Obsługuje `key_generation`, reinstalację OS na PC lub telefonie (`/api/v1/pair/verify`) i zdalne rozparowanie (`DELETE /api/v1/pair`).
 - **REST HTTP + WebSocket push (RFC 6455):** serwer w czystym Pythonie (`backend/daemon.py`, `backend/ws_server.py`) z obowiązkowym uwierzytelnianiem `X-SmartLinux-*` (HMAC-SHA256, okno czasowe ±30 s, ochrona `NonceReplayCache`). Lokalne endpointy UI (`/api/v1/local/*`) akceptują wyłącznie połączenia z `127.0.0.1` / `::1`.
 - **Uprawnienia i cykl życia Lomiri (`smartlinux.apparmor` + `systemd --user`):**
   - Pakiet `.click` używa profilu `unconfined` (koniecznego do bezpośredniego dostępu D-Bus do `oFono`, `BlueZ`, `history-service`, `nuntium` i powiadomień).

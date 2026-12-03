@@ -183,7 +183,7 @@ def default_phone_skeyx_dir() -> Path:
         return Path(override)
     xdg_data = os.environ.get("XDG_DATA_HOME")
     base = Path(xdg_data) if xdg_data else (Path.home() / ".local" / "share")
-    return base / "smartlinux.ihusky02" / "skeyx"
+    return base / "smartlinux-touch" / "skeyx"
 
 
 class SkeyxStore:

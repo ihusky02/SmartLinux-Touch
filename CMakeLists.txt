@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.10)
-project(smartlinux.ihusky02 NONE)
+project(smartlinux-touch NONE)
 
 set(APP_NAME smartlinux)
-set(FULL_APP_NAME smartlinux.ihusky02)
+set(FULL_APP_NAME smartlinux-touch)
 set(DESKTOP_FILE_NAME "${APP_NAME}.desktop")
 
 set(CLICK_ARCH "$ENV{ARCH}" CACHE STRING "Click architecture")

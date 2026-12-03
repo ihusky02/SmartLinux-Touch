@@ -76,7 +76,7 @@ class ClickablePackagingTests(unittest.TestCase):
             self.assertEqual(res_inst.returncode, 0, res_inst.stderr)
 
             manifest = json.loads((idir / "manifest.json").read_text(encoding="utf-8"))
-            self.assertEqual(manifest["name"], "smartlinux.ihusky02")
+            self.assertEqual(manifest["name"], "smartlinux-touch")
             self.assertEqual(manifest["architecture"], "all")
             self.assertEqual(manifest["framework"], "ubuntu-touch-24.04-1.x")
             self.assertTrue((idir / "smartlinux.desktop").is_file())

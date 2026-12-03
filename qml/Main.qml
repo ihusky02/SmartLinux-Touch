@@ -6,7 +6,7 @@ import "ApiClient.js" as Api
 MainView {
     id: root
     objectName: "mainView"
-    applicationName: "smartlinux.ihusky02"
+    applicationName: "smartlinux-touch"
     automaticOrientation: true
 
     width: units.gu(45)

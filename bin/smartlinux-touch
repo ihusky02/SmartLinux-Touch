@@ -6,7 +6,7 @@ APP_DIR="$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)"
 export PYTHONPATH="$APP_DIR${PYTHONPATH:+:$PYTHONPATH}"
 
 PORT="${SMARTLINUX_PORT:-48722}"
-CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/smartlinux.ihusky02"
+CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/smartlinux-touch"
 mkdir -p "$CACHE_DIR"
 
 daemon_is_up() {
