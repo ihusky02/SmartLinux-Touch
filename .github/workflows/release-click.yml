@@ -37,6 +37,9 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install system test dependencies (libzbar0)
+        run: sudo apt-get update && sudo apt-get install -y libzbar0
+
       - name: Install test dependencies
         run: python3 -m pip install --upgrade pip cryptography
 
@@ -100,7 +103,7 @@ jobs:
         env:
           CLICKABLE_FRAMEWORK: ${{ steps.meta.outputs.framework }}
         run: |
-          clickable build --arch arm64 --clean --skip-review
+          clickable build --arch arm64 --clean --skip-review --non-interactive
 
       - name: Collect .click artifact and generate SHA256SUMS
         id: pkg
