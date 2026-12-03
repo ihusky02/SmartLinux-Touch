@@ -10,17 +10,19 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from backend import __app_id__, __github_repo__
+
 DEFAULT_DAEMON_PORT = 48722
 
 
 def default_data_dir() -> Path:
-    """Returns the persistent data directory for Smart-Linux Touch."""
+    """Returns the persistent data directory for SmartLinux-Mobile."""
     override = os.environ.get("SMARTLINUX_TOUCH_DATA_DIR")
     if override:
         return Path(override)
     xdg_data = os.environ.get("XDG_DATA_HOME")
     base = Path(xdg_data) if xdg_data else (Path.home() / ".local" / "share")
-    return base / "smartlinux-touch"
+    return base / __app_id__
 
 
 @dataclass
@@ -31,6 +33,7 @@ class PermissionSettings:
     sms_mms: bool = True
     notifications: bool = True
     bluetooth_hfp: bool = True
+    files: bool = True
 
     def to_dict(self) -> Dict[str, bool]:
         return {
@@ -38,6 +41,7 @@ class PermissionSettings:
             "sms_mms": bool(self.sms_mms),
             "notifications": bool(self.notifications),
             "bluetooth_hfp": bool(self.bluetooth_hfp),
+            "files": bool(self.files),
         }
 
 
@@ -56,6 +60,9 @@ class TouchConfig:
     notification_filter_apps: List[str] = field(default_factory=list)
     do_not_disturb: bool = False
     bluetooth_preferred_mac: str = ""
+    auto_check_updates: bool = True
+    github_repo: str = __github_repo__
+    files_root: str = ""
 
     def __post_init__(self) -> None:
         if not self.device_name:
@@ -64,6 +71,8 @@ class TouchConfig:
             self.device_model = _detect_device_model()
         if self.notification_filter_mode not in ("all", "whitelist", "blacklist"):
             self.notification_filter_mode = "all"
+        if not self.github_repo or "/" not in self.github_repo:
+            self.github_repo = __github_repo__
         self.port = max(1, min(65535, int(self.port)))
 
     def to_dict(self) -> Dict[str, Any]:
@@ -79,6 +88,7 @@ class TouchConfig:
             sms_mms=bool(perm_raw.get("sms_mms", True)),
             notifications=bool(perm_raw.get("notifications", True)),
             bluetooth_hfp=bool(perm_raw.get("bluetooth_hfp", True)),
+            files=bool(perm_raw.get("files", True)),
         )
         apps_raw = raw.get("notification_filter_apps") or []
         return cls(
@@ -93,6 +103,9 @@ class TouchConfig:
             notification_filter_apps=[str(a).strip() for a in apps_raw if str(a).strip()],
             do_not_disturb=bool(raw.get("do_not_disturb", False)),
             bluetooth_preferred_mac=str(raw.get("bluetooth_preferred_mac", "")).strip().upper(),
+            auto_check_updates=bool(raw.get("auto_check_updates", True)),
+            github_repo=str(raw.get("github_repo", __github_repo__)).strip() or __github_repo__,
+            files_root=str(raw.get("files_root", "")).strip(),
         )
 
 

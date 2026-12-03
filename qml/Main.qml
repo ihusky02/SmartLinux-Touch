@@ -6,7 +6,7 @@ import "ApiClient.js" as Api
 MainView {
     id: root
     objectName: "mainView"
-    applicationName: "smartlinux-touch"
+    applicationName: "mobilesmartlinux.stanislaw"
     automaticOrientation: true
 
     width: units.gu(45)
@@ -85,8 +85,10 @@ MainView {
 
         header: PageHeader {
             id: pageHeader
-            title: "Smart-Linux Touch"
-            subtitle: root.daemonOnline ? "Mostek aktywny (D-Bus + WS)" : "Łączenie z demonem..."
+            title: "SmartLinux-Mobile"
+            subtitle: root.daemonOnline
+                      ? ("Mostek unconfined v" + (root.appState.version || "1.0.0") + " (" + (root.appState.arch || "arm64") + ")")
+                      : "Łączenie z demonem..."
 
             trailingActionBar.actions: [
                 Action {
@@ -98,6 +100,11 @@ MainView {
                     iconName: "computer-symbolic"
                     text: "Sparowane"
                     onTriggered: pageStack.push(Qt.resolvedUrl("PairedDevicesPage.qml"), { rootRef: root })
+                },
+                Action {
+                    iconName: "sync-updating"
+                    text: "Aktualizacje"
+                    onTriggered: pageStack.push(Qt.resolvedUrl("UpdatesPage.qml"), { rootRef: root })
                 },
                 Action {
                     iconName: "security-high-symbolic"
@@ -149,6 +156,42 @@ MainView {
                         wrapMode: Text.WordWrap
                         color: root.statusIsError ? "#922B21" : "#1E8449"
                         text: root.statusBanner
+                    }
+                }
+
+                // Update available banner (GitHub Releases)
+                Rectangle {
+                    width: parent.width
+                    visible: !!(root.appState.update_status && root.appState.update_status.update_available)
+                    height: visible ? updBannerCol.height + units.gu(2.4) : 0
+                    radius: units.gu(1)
+                    color: "#EAF4FC"
+                    border.color: "#2980B9"
+                    border.width: 1
+
+                    Column {
+                        id: updBannerCol
+                        anchors {
+                            top: parent.top
+                            left: parent.left
+                            right: parent.right
+                            margins: units.gu(1.2)
+                        }
+                        spacing: units.gu(0.8)
+
+                        Label {
+                            width: parent.width
+                            wrapMode: Text.WordWrap
+                            font.bold: true
+                            color: "#1B4F72"
+                            text: "Dostępna aktualizacja v" + ((root.appState.update_status && root.appState.update_status.latest_version) || "")
+                        }
+                        Button {
+                            width: parent.width
+                            text: "Pobierz i zainstaluj z GitHub Releases"
+                            color: LomiriColors.blue
+                            onClicked: pageStack.push(Qt.resolvedUrl("UpdatesPage.qml"), { rootRef: root })
+                        }
                     }
                 }
 
@@ -396,7 +439,6 @@ MainView {
 
                         ListItem {
                             height: units.gu(6)
-                            divider.visible: false
                             ListItemLayout {
                                 title.text: "Bluetooth HFP (audio na PC)"
                                 subtitle.text: "Przekierowanie dźwięku rozmów przez BlueZ HFP"
@@ -404,6 +446,20 @@ MainView {
                                     SlotsLayout.position: SlotsLayout.Trailing
                                     checked: root.appState.permissions ? root.appState.permissions.bluetooth_hfp : true
                                     onClicked: root.updatePermission("bluetooth_hfp", checked)
+                                }
+                            }
+                        }
+
+                        ListItem {
+                            height: units.gu(6)
+                            divider.visible: false
+                            ListItemLayout {
+                                title.text: "Dostęp i transfer plików (unconfined)"
+                                subtitle.text: "Przeglądanie, pobieranie i wysyłanie plików z PC"
+                                Switch {
+                                    SlotsLayout.position: SlotsLayout.Trailing
+                                    checked: root.appState.permissions ? root.appState.permissions.files : true
+                                    onClicked: root.updatePermission("files", checked)
                                 }
                             }
                         }

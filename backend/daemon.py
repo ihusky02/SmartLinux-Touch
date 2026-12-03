@@ -19,17 +19,20 @@ from pathlib import Path
 from typing import Any, Deque, Dict, List, Optional, Tuple
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from backend import __version__
+from backend import __app_id__, __target_arch__, __version__
 from backend.adapters import (
     BluetoothHfpAdapter,
     ContactsAdapter,
     DeviceStatusAdapter,
+    FileTransferAdapter,
+    GitHubUpdaterAdapter,
     HistoryStoreAdapter,
     NotificationsBusAdapter,
     NuntiumMmsAdapter,
     OfonoCallsAdapter,
     OfonoSmsAdapter,
 )
+from backend.adapters.file_transfer import MAX_FILE_TRANSFER_BYTES
 from backend.config import ConfigStore, DEFAULT_DAEMON_PORT, TouchConfig, default_data_dir
 from backend.security import (
     NonceReplayCache,
@@ -50,6 +53,7 @@ from backend.ws_server import (
 
 MAX_JSON_BODY = 2 * 1024 * 1024
 MAX_MULTIPART_BODY = 20 * 1024 * 1024
+MAX_FILE_UPLOAD_BODY = MAX_FILE_TRANSFER_BYTES + 2 * 1024 * 1024
 
 
 def _is_loopback_ip(addr: str) -> bool:
@@ -96,6 +100,8 @@ class TouchBridgeDaemon:
         config_store: Optional[ConfigStore] = None,
         skeyx_store: Optional[SkeyxStore] = None,
         data_dir: Optional[Path] = None,
+        files_root: Optional[Path] = None,
+        history_sqlite_path: Optional[Path] = None,
         bind_host: Optional[str] = None,
         port: Optional[int] = None,
         simulation: Optional[bool] = None,
@@ -145,12 +151,15 @@ class TouchBridgeDaemon:
             on_hfp_changed=self._on_hfp_changed,
         )
         self.calls = OfonoCallsAdapter(
+            history_sqlite_path=history_sqlite_path,
+            name_resolver=self.contacts.build_phone_name_map,
             simulation=simulation,
             on_call_incoming=self._on_call_incoming,
             on_call_state_changed=self._on_call_state_changed,
         )
         self.history = HistoryStoreAdapter(
             db_path=base_data / "messages_store.sqlite",
+            history_sqlite_path=history_sqlite_path,
             simulation=simulation,
             name_resolver=self.contacts.build_phone_name_map,
             on_sms_deleted=self._on_sms_deleted,
@@ -171,6 +180,20 @@ class TouchBridgeDaemon:
             simulation=simulation,
             on_notification_posted=self._on_notification_posted,
             on_notification_dismissed=self._on_notification_dismissed,
+        )
+        self.files = FileTransferAdapter(
+            self.config,
+            root_dir=files_root,
+            protected_dirs=[self.skeyx_store.skeyx_dir],
+            on_files_changed=self._on_files_changed,
+        )
+        self.updater = GitHubUpdaterAdapter(
+            self.config,
+            current_version=__version__,
+            target_arch=__target_arch__,
+            updates_dir=base_data / "updates",
+            simulation=simulation,
+            on_update_status=self._on_update_status,
         )
 
     @property
@@ -234,6 +257,13 @@ class TouchBridgeDaemon:
             call,
             permission_flag=self.config.permissions.calls,
         )
+        if status == "ended":
+            self._emit_ws(
+                "call.history_updated",
+                f"Zapisano w historii połączeń: {call.get('contact_name') or call.get('phone_number')}",
+                call,
+                permission_flag=self.config.permissions.calls,
+            )
 
     def _on_sms_received(self, msg: Dict[str, Any]) -> None:
         sender = str(msg.get("phone_number", ""))
@@ -329,6 +359,22 @@ class TouchBridgeDaemon:
             permission_flag=self.config.permissions.notifications,
         )
 
+    def _on_files_changed(self, info: Dict[str, Any]) -> None:
+        self._emit_ws(
+            "files.changed",
+            f"Pliki ({info.get('action')}): {info.get('path') or info.get('name')}",
+            info,
+            permission_flag=self.config.permissions.files,
+        )
+
+    def _on_update_status(self, status: Dict[str, Any]) -> None:
+        summary = (
+            f"Dostępna aktualizacja v{status.get('latest_version')}"
+            if status.get("update_available")
+            else f"Aktualizacje sprawdzone (v{status.get('current_version')})"
+        )
+        self._emit_ws("app.update_status", summary, status)
+
     # ------------------------------------------------------------------
     # Pairing helper & Local state snapshot
     # ------------------------------------------------------------------
@@ -349,6 +395,8 @@ class TouchBridgeDaemon:
         with self._activity_lock:
             activity = list(self._activity_log)
         return {
+            "app_id": __app_id__,
+            "arch": __target_arch__,
             "version": __version__,
             "device": self.device_status.get_device_info(hfp_status=hfp),
             "config": self.config.to_dict(),
@@ -377,7 +425,10 @@ class TouchBridgeDaemon:
             "websocket_client_count": self.ws_hub.client_count,
             "bluetooth_hfp": hfp,
             "active_call": self.calls.get_active_call(),
+            "call_history_count": len(self.calls.get_history(limit=50)),
             "notifications_count": len(self.notifications.list_notifications()),
+            "storage": self.files.get_storage_info(),
+            "update_status": self.updater.get_status(),
             "adapters": {
                 "calls": self.calls.backend_mode,
                 "sms": self.sms.backend_mode,
@@ -387,6 +438,8 @@ class TouchBridgeDaemon:
                 "bluetooth_hfp": self.bluetooth_hfp.backend_mode,
                 "notifications": self.notifications.backend_mode,
                 "device_status": self.device_status.backend_mode,
+                "files": self.files.backend_mode,
+                "updater": self.updater.backend_mode,
             },
             "recent_events": activity,
         }
@@ -412,6 +465,14 @@ class TouchBridgeDaemon:
 
         if self._enable_mdns:
             self._start_mdns()
+
+        if self.config.auto_check_updates and self._simulation is not True:
+            def _bg_update_check() -> None:
+                time.sleep(3.0)
+                if self.is_running:
+                    self.updater.check_for_updates()
+
+            threading.Thread(target=_bg_update_check, name="smartlinux-update-check", daemon=True).start()
 
         self._log_event(
             "daemon.started",
@@ -616,7 +677,12 @@ class TouchBridgeDaemon:
                 if clean_path == "/health":
                     self._send_json(
                         200,
-                        {"status": "ok", "service": "smartlinux-touch", "version": __version__},
+                        {
+                            "status": "ok",
+                            "service": __app_id__,
+                            "version": __version__,
+                            "arch": __target_arch__,
+                        },
                     )
                     return
 
@@ -629,6 +695,35 @@ class TouchBridgeDaemon:
                     if not self._require_loopback():
                         return
                     self._send_json(200, daemon.get_local_state())
+                    return
+
+                if clean_path == "/api/v1/local/updates/status":
+                    if not self._require_loopback():
+                        return
+                    self._send_json(200, daemon.updater.get_status())
+                    return
+
+                if clean_path == "/api/v1/local/calls/history":
+                    if not self._require_loopback():
+                        return
+                    limit = int((query_params.get("limit") or ["100"])[0])
+                    offset = int((query_params.get("offset") or ["0"])[0])
+                    self._send_json(200, {"history": daemon.calls.get_history(limit=limit, offset=offset)})
+                    return
+
+                if clean_path == "/api/v1/local/files/list":
+                    if not self._require_loopback():
+                        return
+                    rel_path = (query_params.get("path") or [""])[0]
+                    show_hidden = (query_params.get("hidden") or ["0"])[0] in ("1", "true", "yes")
+                    try:
+                        self._send_json(200, daemon.files.list_dir(rel_path, show_hidden=show_hidden))
+                    except PermissionError as exc:
+                        self._send_json(403, {"error": str(exc)})
+                    except FileNotFoundError as exc:
+                        self._send_json(404, {"error": str(exc)})
+                    except ValueError as exc:
+                        self._send_json(400, {"error": str(exc)})
                     return
 
                 if not self._require_hmac("GET", b""):
@@ -652,7 +747,44 @@ class TouchBridgeDaemon:
                     if err := daemon._require_perm(daemon.config.permissions.calls, "calls"):
                         self._send_json(*err)
                         return
-                    self._send_json(200, {"history": daemon.calls.get_history()})
+                    limit = int((query_params.get("limit") or ["100"])[0])
+                    offset = int((query_params.get("offset") or ["0"])[0])
+                    self._send_json(200, {"history": daemon.calls.get_history(limit=limit, offset=offset)})
+                elif clean_path == "/api/v1/updates/status":
+                    self._send_json(200, daemon.updater.get_status())
+                elif clean_path == "/api/v1/files/storage":
+                    if err := daemon._require_perm(daemon.config.permissions.files, "files"):
+                        self._send_json(*err)
+                        return
+                    self._send_json(200, daemon.files.get_storage_info())
+                elif clean_path == "/api/v1/files/list":
+                    if err := daemon._require_perm(daemon.config.permissions.files, "files"):
+                        self._send_json(*err)
+                        return
+                    rel_path = (query_params.get("path") or [""])[0]
+                    show_hidden = (query_params.get("hidden") or ["0"])[0] in ("1", "true", "yes")
+                    try:
+                        self._send_json(200, daemon.files.list_dir(rel_path, show_hidden=show_hidden))
+                    except PermissionError as exc:
+                        self._send_json(403, {"error": str(exc)})
+                    except FileNotFoundError as exc:
+                        self._send_json(404, {"error": str(exc)})
+                    except ValueError as exc:
+                        self._send_json(400, {"error": str(exc)})
+                elif clean_path == "/api/v1/files/download":
+                    if err := daemon._require_perm(daemon.config.permissions.files, "files"):
+                        self._send_json(*err)
+                        return
+                    rel_path = (query_params.get("path") or [""])[0]
+                    try:
+                        meta, data = daemon.files.read_file(rel_path)
+                        self._send_bytes(200, meta["mime_type"], data, meta["name"])
+                    except PermissionError as exc:
+                        self._send_json(403, {"error": str(exc)})
+                    except FileNotFoundError as exc:
+                        self._send_json(404, {"error": str(exc)})
+                    except ValueError as exc:
+                        self._send_json(400, {"error": str(exc)})
                 elif clean_path == "/api/v1/bluetooth/hfp":
                     if err := daemon._require_perm(daemon.config.permissions.bluetooth_hfp, "bluetooth_hfp"):
                         self._send_json(*err)
@@ -723,7 +855,13 @@ class TouchBridgeDaemon:
             def do_POST(self) -> None:  # noqa: N802
                 clean_path = unquote(urlsplit(self.path).path)
                 is_multipart = "multipart/form-data" in (self.headers.get("Content-Type") or "").lower()
-                raw_body = self._read_body(MAX_MULTIPART_BODY if is_multipart else MAX_JSON_BODY)
+                if clean_path == "/api/v1/files/upload":
+                    max_len = MAX_FILE_UPLOAD_BODY
+                elif is_multipart:
+                    max_len = MAX_MULTIPART_BODY
+                else:
+                    max_len = MAX_JSON_BODY
+                raw_body = self._read_body(max_len)
                 if raw_body is None:
                     return
 
@@ -759,6 +897,13 @@ class TouchBridgeDaemon:
                         self._send_json(*err)
                         return
                     self._handle_mms_send(raw_body, is_multipart)
+                    return
+
+                if clean_path == "/api/v1/files/upload":
+                    if err := daemon._require_perm(daemon.config.permissions.files, "files"):
+                        self._send_json(*err)
+                        return
+                    self._handle_file_upload(raw_body, is_multipart)
                     return
 
                 body = self._parse_json_bytes(raw_body, allow_empty=True)
@@ -878,8 +1023,66 @@ class TouchBridgeDaemon:
                         self._send_json(404, {"error": "Notification not found"})
                         return
                     self._send_json(200, {"status": "dismissed", "notification": dismissed})
+                elif clean_path == "/api/v1/files/mkdir":
+                    if err := daemon._require_perm(daemon.config.permissions.files, "files"):
+                        self._send_json(*err)
+                        return
+                    try:
+                        meta = daemon.files.create_dir(str(body.get("path", "")))
+                        self._send_json(200, meta)
+                    except PermissionError as exc:
+                        self._send_json(403, {"error": str(exc)})
+                    except ValueError as exc:
+                        self._send_json(400, {"error": str(exc)})
+                elif clean_path == "/api/v1/updates/check":
+                    self._send_json(200, daemon.updater.check_for_updates())
                 else:
                     self._send_json(404, {"error": "Not Found"})
+
+            def _handle_file_upload(self, raw_body: bytes, is_multipart: bool) -> None:
+                try:
+                    if is_multipart:
+                        fields, files = _parse_multipart_form(self.headers.get("Content-Type", ""), raw_body)
+                        if not files:
+                            self._send_json(400, {"error": "Brak pliku w formularzu multipart."})
+                            return
+                        rel_dir = (fields.get("dir") or fields.get("path") or [""])[0]
+                        overwrite = (fields.get("overwrite") or ["true"])[0].lower() not in ("0", "false", "no")
+                        uploaded = []
+                        for fitem in files:
+                            meta = daemon.files.write_file(
+                                rel_dir,
+                                str(fitem["file_name"]),
+                                bytes(fitem["data"]),
+                                overwrite=overwrite,
+                            )
+                            uploaded.append(meta)
+                        self._send_json(200, {"status": "uploaded", "file": uploaded[0], "files": uploaded})
+                    else:
+                        body = self._parse_json_bytes(raw_body, allow_empty=False)
+                        if body is None:
+                            self._send_json(400, {"error": "Invalid JSON body"})
+                            return
+                        rel_dir = str(body.get("dir") or body.get("path") or "")
+                        file_name = str(body.get("file_name") or body.get("name") or "")
+                        raw_b64 = str(body.get("data_b64") or "")
+                        if not file_name:
+                            self._send_json(400, {"error": "Brak pola 'file_name'"})
+                            return
+                        try:
+                            data = base64.b64decode(raw_b64.encode("ascii"), validate=True) if raw_b64 else b""
+                        except Exception as exc:
+                            self._send_json(400, {"error": f"Nieprawidłowe dane base64: {exc}"})
+                            return
+                        overwrite = bool(body.get("overwrite", True))
+                        meta = daemon.files.write_file(rel_dir, file_name, data, overwrite=overwrite)
+                        self._send_json(200, {"status": "uploaded", "file": meta})
+                except PermissionError as exc:
+                    self._send_json(403, {"error": str(exc)})
+                except FileExistsError as exc:
+                    self._send_json(409, {"error": str(exc)})
+                except ValueError as exc:
+                    self._send_json(400, {"error": str(exc)})
 
             def _handle_mms_send(self, raw_body: bytes, is_multipart: bool) -> None:
                 if is_multipart:
@@ -965,6 +1168,8 @@ class TouchBridgeDaemon:
                         p.notifications = bool(body["notifications"])
                     if "bluetooth_hfp" in body:
                         p.bluetooth_hfp = bool(body["bluetooth_hfp"])
+                    if "files" in body:
+                        p.files = bool(body["files"])
                     daemon.config_store.save(daemon.config)
                     daemon._emit_ws("permissions.changed", "Zaktualizowano uprawnienia na telefonie", p.to_dict())
                     self._send_json(200, {"permissions": p.to_dict()})
@@ -987,8 +1192,27 @@ class TouchBridgeDaemon:
                         daemon.config.notification_filter_apps = [str(a).strip() for a in body["notification_filter_apps"] if str(a).strip()]
                     if "bluetooth_preferred_mac" in body:
                         daemon.config.bluetooth_preferred_mac = str(body["bluetooth_preferred_mac"]).strip().upper()
+                    if "auto_check_updates" in body:
+                        daemon.config.auto_check_updates = bool(body["auto_check_updates"])
+                    if "github_repo" in body and str(body["github_repo"]).strip():
+                        daemon.config.github_repo = str(body["github_repo"]).strip()
+                    if "files_root" in body:
+                        daemon.config.files_root = str(body["files_root"]).strip()
                     daemon.config_store.save(daemon.config)
                     self._send_json(200, {"config": daemon.config.to_dict()})
+                elif clean_path == "/api/v1/local/updates/check":
+                    self._send_json(200, daemon.updater.check_for_updates())
+                elif clean_path == "/api/v1/local/updates/download":
+                    try:
+                        self._send_json(200, daemon.updater.download_update())
+                    except (RuntimeError, ValueError) as exc:
+                        self._send_json(400, {"error": str(exc)})
+                elif clean_path == "/api/v1/local/updates/install":
+                    try:
+                        click_path = str(body.get("path", "")).strip() or None
+                        self._send_json(200, daemon.updater.install_update(click_path=click_path))
+                    except (RuntimeError, ValueError) as exc:
+                        self._send_json(400, {"error": str(exc)})
                 elif clean_path == "/api/v1/local/bluetooth/hfp":
                     action = str(body.get("action", "status"))
                     mac = str(body.get("mac", ""))
@@ -1111,7 +1335,9 @@ class TouchBridgeDaemon:
                     self._send_json(404, {"error": "Not Found"})
 
             def do_DELETE(self) -> None:  # noqa: N802
-                clean_path = unquote(urlsplit(self.path).path)
+                parts = urlsplit(self.path)
+                clean_path = unquote(parts.path)
+                query_params = parse_qs(parts.query)
                 raw_body = self._read_body(MAX_JSON_BODY)
                 if raw_body is None:
                     return
@@ -1170,6 +1396,23 @@ class TouchBridgeDaemon:
                         self._send_json(404, {"error": "Thread not found"})
                         return
                     self._send_json(200, {"status": "deleted", "thread_id": resolved})
+                elif clean_path == "/api/v1/files":
+                    if err := daemon._require_perm(daemon.config.permissions.files, "files"):
+                        self._send_json(*err)
+                        return
+                    rel_path = (query_params.get("path") or [""])[0]
+                    if not rel_path and raw_body:
+                        body = self._parse_json_bytes(raw_body, allow_empty=True)
+                        if isinstance(body, dict):
+                            rel_path = str(body.get("path", ""))
+                    try:
+                        self._send_json(200, daemon.files.delete_path(rel_path))
+                    except PermissionError as exc:
+                        self._send_json(403, {"error": str(exc)})
+                    except FileNotFoundError as exc:
+                        self._send_json(404, {"error": str(exc)})
+                    except ValueError as exc:
+                        self._send_json(400, {"error": str(exc)})
                 else:
                     self._send_json(404, {"error": "Not Found"})
 

@@ -1,13 +1,14 @@
 #!/bin/sh
 set -eu
 
-# Helper script to deploy Smart-Linux Touch (.click + systemd --user daemon)
-# onto a physical Ubuntu Touch (20.04 Focal / 24.04 Noble) phone connected via ADB.
+# Helper script to deploy SmartLinux-Mobile (mobilesmartlinux.stanislaw, arm64, unconfined)
+# + systemd --user daemon onto a physical Ubuntu Touch (20.04 Focal / 24.04 Noble) phone via ADB.
 
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 PROJECT_DIR="$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)"
+PKG_ID="mobilesmartlinux.stanislaw"
 
-echo "=== Smart-Linux Touch — Wdrożenie na Ubuntu Touch ==="
+echo "=== SmartLinux-Mobile ($PKG_ID) — Wdrożenie na Ubuntu Touch (arm64) ==="
 
 if ! command -v adb >/dev/null 2>&1; then
     echo "Błąd: nie znaleziono narzędzia 'adb' (sudo apt install adb)." >&2
@@ -27,12 +28,12 @@ fi
 CLICK_FILE="$(find "$PROJECT_DIR/build" -name '*.click' 2>/dev/null | head -n 1 || true)"
 if [ -n "$CLICK_FILE" ]; then
     echo "[2/4] Instalowanie pakietu Click: $CLICK_FILE"
-    REMOTE_CLICK="/home/phablet/smartlinux-touch.click"
+    REMOTE_CLICK="/home/phablet/${PKG_ID}.click"
     adb push "$CLICK_FILE" "$REMOTE_CLICK"
 
     # Official Ubuntu Touch 20.04 / 24.04 Click installation via com.lomiri.click D-Bus
     if adb shell "command -v gdbus >/dev/null 2>&1" >/dev/null 2>&1; then
-        adb shell "gdbus call --system --dest com.lomiri.click --object-path /com/lomiri/click --method com.lomiri.click.Remove smartlinux-touch >/dev/null 2>&1 || true"
+        adb shell "gdbus call --system --dest com.lomiri.click --object-path /com/lomiri/click --method com.lomiri.click.Remove '${PKG_ID}' >/dev/null 2>&1 || true"
         INSTALL_RC=0
         INSTALL_OUT="$(adb shell "gdbus call --system --dest com.lomiri.click --object-path /com/lomiri/click --method com.lomiri.click.Install '$REMOTE_CLICK'" 2>&1)" || INSTALL_RC=$?
         if [ "$INSTALL_RC" -ne 0 ] || printf '%s' "$INSTALL_OUT" | grep -qiE 'error|failed|not present|exception'; then
@@ -41,7 +42,7 @@ if [ -n "$CLICK_FILE" ]; then
             echo "" >&2
             echo "Wskazówka: Jeśli telefon ma Ubuntu Touch 20.04 Focal zamiast 24.04 Noble," >&2
             echo "przebuduj paczkę pod 20.04 poleceniem:" >&2
-            echo "  CLICKABLE_FRAMEWORK=ubuntu-sdk-20.04.1 clickable build --clean" >&2
+            echo "  CLICKABLE_FRAMEWORK=ubuntu-sdk-20.04.1 clickable build --arch arm64 --clean" >&2
             echo "a następnie uruchom ./scripts/install_ut_phone.sh ponownie." >&2
             adb shell "rm -f '$REMOTE_CLICK'" >/dev/null 2>&1 || true
             exit 1
@@ -55,12 +56,12 @@ if [ -n "$CLICK_FILE" ]; then
     fi
     adb shell "rm -f '$REMOTE_CLICK'" >/dev/null 2>&1 || true
 else
-    echo "[2/4] Brak zbudowanego pliku .click w build/ — kopiowanie źródeł do ~/.local/share/smartlinux-touch/app/"
-    adb shell "mkdir -p /home/phablet/.local/share/smartlinux-touch/app"
-    adb push "$PROJECT_DIR/backend" /home/phablet/.local/share/smartlinux-touch/app/
-    adb push "$PROJECT_DIR/qml" /home/phablet/.local/share/smartlinux-touch/app/
-    adb push "$PROJECT_DIR/assets" /home/phablet/.local/share/smartlinux-touch/app/
-    adb push "$PROJECT_DIR/bin" /home/phablet/.local/share/smartlinux-touch/app/
+    echo "[2/4] Brak zbudowanego pliku .click w build/ — kopiowanie źródeł do ~/.local/share/${PKG_ID}/app/"
+    adb shell "mkdir -p /home/phablet/.local/share/${PKG_ID}/app"
+    adb push "$PROJECT_DIR/backend" "/home/phablet/.local/share/${PKG_ID}/app/"
+    adb push "$PROJECT_DIR/qml" "/home/phablet/.local/share/${PKG_ID}/app/"
+    adb push "$PROJECT_DIR/assets" "/home/phablet/.local/share/${PKG_ID}/app/"
+    adb push "$PROJECT_DIR/bin" "/home/phablet/.local/share/${PKG_ID}/app/"
 fi
 
 echo "[3/4] Konfiguracja usługi tła systemd --user (smartlinux-bridge.service)"
@@ -93,4 +94,4 @@ with urllib.request.urlopen(\"http://127.0.0.1:48722/health\", timeout=3) as r:
 " || echo "      Uwaga: demon jeszcze się uruchamia — sprawdź logi: journalctl --user -u smartlinux-bridge.service -n 30"
 '
 
-echo "Gotowe! Uruchom 'Smart-Linux Touch' na telefonie i zeskanuj kod QR ze Smart-Linux Desktop."
+echo "Gotowe! Uruchom 'SmartLinux-Mobile' na telefonie i zeskanuj kod QR ze Smart-Linux Desktop."

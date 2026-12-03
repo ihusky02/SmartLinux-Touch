@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import sqlite3
 import threading
 import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Callable, Dict, List, Optional
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from backend.adapters.dbus_helpers import HAS_DBUS, dbus, dbus_to_python, get_system_bus
 
@@ -61,12 +63,21 @@ class OfonoCallsAdapter:
     def __init__(
         self,
         *,
+        history_sqlite_path: Optional[Path] = None,
+        name_resolver: Optional[Callable[[], Dict[str, str]]] = None,
         simulation: Optional[bool] = None,
         on_call_incoming: Optional[Callable[[Dict[str, Any]], None]] = None,
         on_call_state_changed: Optional[Callable[[Dict[str, Any]], None]] = None,
     ) -> None:
         self._on_call_incoming = on_call_incoming
         self._on_call_state_changed = on_call_state_changed
+        self._name_resolver = name_resolver
+        self._simulation = simulation
+        self._ut_history_db = (
+            Path(history_sqlite_path)
+            if history_sqlite_path is not None
+            else (Path.home() / ".local" / "share" / "history-service" / "history.sqlite")
+        )
         self._lock = threading.Lock()
         self._active_call: Optional[CallStateRecord] = None
         self._history: List[CallStateRecord] = []
@@ -233,9 +244,134 @@ class OfonoCallsAdapter:
         with self._lock:
             return self._active_call.to_dict() if self._active_call is not None else None
 
-    def get_history(self) -> List[Dict[str, Any]]:
+    def _get_phone_name_map(self) -> Dict[str, str]:
+        if self._name_resolver is None:
+            return {}
+        try:
+            return dict(self._name_resolver() or {})
+        except Exception:
+            return {}
+
+    @staticmethod
+    def _resolve_contact_label(phone: str, name_map: Dict[str, str], alias: str = "") -> str:
+        s = phone.strip()
+        if not s:
+            return alias.strip() or "Nieznany"
+        digits = "".join(ch for ch in s if ch.isdigit())
+        if len(digits) >= 6:
+            key = digits[-9:] if len(digits) >= 9 else digits
+            if key in name_map:
+                return name_map[key]
+        if alias and alias.strip() and alias.strip() != s:
+            return alias.strip()
+        return s
+
+    def _read_ut_voice_history(self, limit: int = 100) -> List[Dict[str, Any]]:
+        """Reads persistent voice call logs from Ubuntu Touch `history-service` SQLite."""
+        if self._simulation is True or not self._ut_history_db.is_file():
+            return []
+        name_map = self._get_phone_name_map()
+        try:
+            conn = sqlite3.connect(f"file:{self._ut_history_db}?mode=ro", uri=True)
+            conn.row_factory = sqlite3.Row
+            try:
+                tables = {str(r[0]) for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                if "voice_events" not in tables:
+                    return []
+                ve_cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(voice_events)")}
+                part_cols = (
+                    {str(r[1]) for r in conn.execute("PRAGMA table_info(thread_participants)")}
+                    if "thread_participants" in tables
+                    else set()
+                )
+                has_alias = "alias" in part_cols
+
+                participants_by_thread: Dict[str, Tuple[str, str]] = {}
+                if "thread_participants" in tables:
+                    q_part = (
+                        "SELECT threadId, participantId, alias FROM thread_participants"
+                        if has_alias
+                        else "SELECT threadId, participantId FROM thread_participants"
+                    )
+                    for pr in conn.execute(q_part):
+                        tid = str(pr["threadId"] or "")
+                        pid = str(pr["participantId"] or "").strip()
+                        if not tid or not pid or pid == "self":
+                            continue
+                        if tid not in participants_by_thread:
+                            alias = str(pr["alias"] or "").strip() if has_alias else ""
+                            participants_by_thread[tid] = (pid, alias)
+
+                select_fields = [c for c in ("eventId", "threadId", "senderId", "timestamp", "duration", "missed", "remoteParticipant") if c in ve_cols]
+                if not select_fields:
+                    return []
+                order_col = "timestamp" if "timestamp" in ve_cols else "rowid"
+                rows = conn.execute(
+                    f"SELECT {', '.join(select_fields)} FROM voice_events ORDER BY {order_col} DESC LIMIT ?",
+                    (max(1, min(int(limit), 500)),),
+                ).fetchall()
+
+                out: List[Dict[str, Any]] = []
+                for idx, row in enumerate(rows):
+                    keys = row.keys()
+                    ev_id = str(row["eventId"]) if "eventId" in keys and row["eventId"] else f"utcall_{idx}"
+                    tid = str(row["threadId"]) if "threadId" in keys and row["threadId"] else ""
+                    sender = str(row["senderId"]) if "senderId" in keys and row["senderId"] else ""
+                    remote = str(row["remoteParticipant"]) if "remoteParticipant" in keys and row["remoteParticipant"] else ""
+                    part_phone, part_alias = participants_by_thread.get(tid, ("", ""))
+
+                    is_outgoing = sender == "self"
+                    phone = remote or ("" if is_outgoing else sender) or part_phone or tid or "Nieznany"
+                    missed = bool(row["missed"]) if "missed" in keys and row["missed"] is not None else False
+                    duration = max(0, int(row["duration"] or 0)) if "duration" in keys else 0
+                    ts = str(row["timestamp"]) if "timestamp" in keys and row["timestamp"] else ""
+                    direction = "outgoing" if is_outgoing else ("missed" if missed else "incoming")
+
+                    out.append(
+                        {
+                            "call_id": ev_id,
+                            "thread_id": tid,
+                            "phone_number": phone,
+                            "contact_name": self._resolve_contact_label(phone, name_map, part_alias),
+                            "status": "missed" if missed else "ended",
+                            "direction": direction,
+                            "is_incoming": not is_outgoing,
+                            "missed": missed,
+                            "started_at": ts,
+                            "duration_seconds": duration,
+                            "audio_route": "phone_earpiece",
+                            "source": "ut-history-sqlite",
+                        }
+                    )
+                return out
+            finally:
+                conn.close()
+        except Exception:
+            return []
+
+    def get_history(self, *, limit: int = 100, offset: int = 0) -> List[Dict[str, Any]]:
         with self._lock:
-            return [c.to_dict() for c in self._history]
+            session_items: List[Dict[str, Any]] = []
+            for c in self._history:
+                item = c.to_dict()
+                item.setdefault("direction", "incoming" if item.get("is_incoming") else "outgoing")
+                item.setdefault("missed", False)
+                item.setdefault("source", "session")
+                session_items.append(item)
+
+        ut_items = self._read_ut_voice_history(limit=max(1, limit + offset))
+        seen_ids = {str(item.get("call_id", "")) for item in session_items if item.get("call_id")}
+        merged = list(session_items)
+        for uitem in ut_items:
+            cid = str(uitem.get("call_id", ""))
+            if cid and cid in seen_ids:
+                continue
+            merged.append(uitem)
+
+        merged.sort(key=lambda item: str(item.get("started_at", "")), reverse=True)
+        start = max(0, int(offset))
+        end = start + max(1, int(limit))
+        return merged[start:end]
 
     def dial(self, phone_number: str, contact_name: str = "", *, audio_route: str = "phone_earpiece") -> Dict[str, Any]:
         raw = phone_number.strip()

@@ -85,6 +85,28 @@ Page {
                     }
                 }
             }
+
+            ListItem {
+                ListItemLayout {
+                    title.text: "Dostęp i transfer plików (unconfined)"
+                    subtitle.text: "Tryb: " + ((rootRef && rootRef.appState.adapters) ? rootRef.appState.adapters.files : "--")
+                                   + " · Katalog: " + ((rootRef && rootRef.appState.storage) ? rootRef.appState.storage.root : "~")
+                    Switch {
+                        SlotsLayout.position: SlotsLayout.Trailing
+                        checked: rootRef && rootRef.appState.permissions ? rootRef.appState.permissions.files : true
+                        onClicked: if (rootRef) rootRef.updatePermission("files", checked)
+                    }
+                }
+            }
+
+            ListItem {
+                divider.visible: false
+                ListItemLayout {
+                    title.text: "Aktualizacje (GitHub Releases)"
+                    subtitle.text: "Repo: " + ((rootRef && rootRef.appState.update_status) ? rootRef.appState.update_status.repo : "ihusky02/SmartLinux-Touch")
+                                   + " · v" + ((rootRef && rootRef.appState.version) ? rootRef.appState.version : "1.0.0")
+                }
+            }
         }
     }
 }

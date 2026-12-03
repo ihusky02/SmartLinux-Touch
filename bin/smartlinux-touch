@@ -6,8 +6,21 @@ APP_DIR="$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)"
 export PYTHONPATH="$APP_DIR${PYTHONPATH:+:$PYTHONPATH}"
 
 PORT="${SMARTLINUX_PORT:-48722}"
-CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/smartlinux-touch"
+CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/mobilesmartlinux.stanislaw"
 mkdir -p "$CACHE_DIR"
+
+# Install/update systemd --user unit automatically if running unconfined on Ubuntu Touch
+USER_SYSTEMD_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+UNIT_SRC="$APP_DIR/backend/systemd/smartlinux-bridge.service"
+UNIT_DST="$USER_SYSTEMD_DIR/smartlinux-bridge.service"
+if [ -f "$UNIT_SRC" ] && command -v systemctl >/dev/null 2>&1; then
+    mkdir -p "$USER_SYSTEMD_DIR" 2>/dev/null || true
+    if [ ! -f "$UNIT_DST" ] || ! cmp -s "$UNIT_SRC" "$UNIT_DST" 2>/dev/null; then
+        cp "$UNIT_SRC" "$UNIT_DST" 2>/dev/null || true
+        systemctl --user daemon-reload >/dev/null 2>&1 || true
+        systemctl --user enable smartlinux-bridge.service >/dev/null 2>&1 || true
+    fi
+fi
 
 daemon_is_up() {
     python3 -c "
@@ -21,9 +34,13 @@ except Exception:
 }
 
 if ! daemon_is_up; then
-    nohup python3 "$APP_DIR/backend/daemon.py" --port "$PORT" > "$CACHE_DIR/daemon.log" 2>&1 &
+    if command -v systemctl >/dev/null 2>&1 && systemctl --user start smartlinux-bridge.service >/dev/null 2>&1; then
+        :
+    else
+        nohup python3 "$APP_DIR/backend/daemon.py" --port "$PORT" > "$CACHE_DIR/daemon.log" 2>&1 &
+    fi
     i=0
-    while [ "$i" -lt 20 ]; do
+    while [ "$i" -lt 25 ]; do
         if daemon_is_up; then
             break
         fi

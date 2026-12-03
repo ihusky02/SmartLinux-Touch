@@ -1,15 +1,15 @@
 {
-    "name": "smartlinux-touch",
-    "description": "Smart-Linux Touch companion bridge for Ubuntu Desktop (Calls + Bluetooth HFP, SMS/MMS/Emoji, Notifications, QR skeyx pairing)",
+    "name": "mobilesmartlinux.stanislaw",
+    "description": "SmartLinux-Mobile (unconfined) — pełny mostek Ubuntu Touch <-> Ubuntu Desktop (SMS/MMS, historia połączeń, powiadomienia, Bluetooth HFP, dostęp do plików, usługa w tle i aktualizacje GitHub Releases)",
     "architecture": "@CLICK_ARCH@",
-    "title": "Smart-Linux Touch",
+    "title": "SmartLinux-Mobile",
     "hooks": {
-        "smartlinux": {
-            "apparmor": "smartlinux.apparmor",
-            "desktop": "smartlinux.desktop"
+        "mobilesmartlinux": {
+            "apparmor": "mobilesmartlinux.apparmor",
+            "desktop": "mobilesmartlinux.desktop"
         }
     },
-    "version": "0.1.0",
-    "maintainer": "iHusky02 <ihusky02@users.noreply.github.com>",
+    "version": "@APP_VERSION@",
+    "maintainer": "Stanisław Tlołka <stanislawtlolka@gmail.com>",
     "framework": "@CLICK_FRAMEWORK@"
 }

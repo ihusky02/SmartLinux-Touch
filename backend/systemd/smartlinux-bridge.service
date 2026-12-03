@@ -1,11 +1,11 @@
 [Unit]
-Description=Smart-Linux Touch Bridge Daemon (oFono, BlueZ HFP, history-service, nuntium, Notifications, WebSocket)
+Description=SmartLinux-Mobile Bridge Daemon (oFono, BlueZ HFP, history-service, nuntium, Notifications, Files, WebSocket)
 After=graphical-session.target dbus.service
 
 [Service]
 Type=simple
 Environment=PYTHONUNBUFFERED=1
-ExecStart=/bin/sh -c 'CLICK_DIR="$(command -v click >/dev/null 2>&1 && click pkgdir smartlinux-touch 2>/dev/null || true)"; if [ -n "$CLICK_DIR" ] && [ -f "$CLICK_DIR/backend/daemon.py" ]; then export PYTHONPATH="$CLICK_DIR"; exec /usr/bin/python3 "$CLICK_DIR/backend/daemon.py"; elif [ -f %h/.local/share/smartlinux-touch/app/backend/daemon.py ]; then export PYTHONPATH=%h/.local/share/smartlinux-touch/app; exec /usr/bin/python3 %h/.local/share/smartlinux-touch/app/backend/daemon.py; else export PYTHONPATH=%h/SmartLinux-Touch; exec /usr/bin/python3 %h/SmartLinux-Touch/backend/daemon.py; fi'
+ExecStart=/bin/sh -c 'CLICK_DIR="$(command -v click >/dev/null 2>&1 && (click pkgdir mobilesmartlinux.stanislaw 2>/dev/null || click pkgdir smartlinux-touch 2>/dev/null) || true)"; if [ -n "$CLICK_DIR" ] && [ -f "$CLICK_DIR/backend/daemon.py" ]; then export PYTHONPATH="$CLICK_DIR"; exec /usr/bin/python3 "$CLICK_DIR/backend/daemon.py"; elif [ -f %h/.local/share/mobilesmartlinux.stanislaw/app/backend/daemon.py ]; then export PYTHONPATH=%h/.local/share/mobilesmartlinux.stanislaw/app; exec /usr/bin/python3 %h/.local/share/mobilesmartlinux.stanislaw/app/backend/daemon.py; elif [ -f %h/mobilesmartlinux/backend/daemon.py ]; then export PYTHONPATH=%h/mobilesmartlinux; exec /usr/bin/python3 %h/mobilesmartlinux/backend/daemon.py; else export PYTHONPATH=%h/SmartLinux-Touch; exec /usr/bin/python3 %h/SmartLinux-Touch/backend/daemon.py; fi'
 Restart=on-failure
 RestartSec=3
 

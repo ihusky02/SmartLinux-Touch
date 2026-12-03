@@ -183,11 +183,11 @@ def default_phone_skeyx_dir() -> Path:
         return Path(override)
     xdg_data = os.environ.get("XDG_DATA_HOME")
     base = Path(xdg_data) if xdg_data else (Path.home() / ".local" / "share")
-    return base / "smartlinux-touch" / "skeyx"
+    return base / "mobilesmartlinux.stanislaw" / "skeyx"
 
 
 class SkeyxStore:
-    """Encrypted at-rest key store inside `~/.local/share/smartlinux.ihusky02/skeyx/`."""
+    """Encrypted at-rest key store inside `~/.local/share/mobilesmartlinux.stanislaw/skeyx/`."""
 
     def __init__(self, skeyx_dir: Optional[Path] = None, local_secret: Optional[bytes] = None) -> None:
         self.skeyx_dir = Path(skeyx_dir) if skeyx_dir is not None else default_phone_skeyx_dir()

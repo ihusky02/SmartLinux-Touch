@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=SmartLinux-Mobile
+Comment=Pełny mostek Ubuntu Touch <-> Ubuntu Desktop (SMS/MMS, połączenia, HFP, powiadomienia, pliki, aktualizacje)
+Exec=bin/smartlinux-touch %U
+Icon=assets/logo.svg
+Terminal=false
+Type=Application
+X-Lomiri-Touch=true
+X-Ubuntu-Touch=true

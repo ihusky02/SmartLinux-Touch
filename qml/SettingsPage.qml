@@ -10,7 +10,7 @@ Page {
 
     header: PageHeader {
         id: setHeader
-        title: "Ustawienia Smart-Linux Touch"
+        title: "Ustawienia SmartLinux-Mobile"
     }
 
     function saveSettings() {
@@ -29,7 +29,10 @@ Page {
             bluetooth_preferred_mac: btMacField.text.trim(),
             do_not_disturb: dndSwitch.checked,
             notification_filter_apps: appsList,
-            simulation_fallback: simSwitch.checked
+            simulation_fallback: simSwitch.checked,
+            auto_check_updates: autoUpdSwitch.checked,
+            github_repo: githubRepoField.text.trim(),
+            files_root: filesRootField.text.trim()
         };
 
         Api.postJson("/api/v1/local/settings", payload, function(err, _res) {
@@ -144,6 +147,51 @@ Page {
                         checked: (rootRef && rootRef.appState.config) ? !!rootRef.appState.config.simulation_fallback : true
                     }
                 }
+            }
+
+            ListItem {
+                ListItemLayout {
+                    title.text: "Automatycznie sprawdzaj aktualizacje"
+                    subtitle.text: "Sprawdza GitHub Releases przy starcie usługi"
+                    Switch {
+                        id: autoUpdSwitch
+                        SlotsLayout.position: SlotsLayout.Trailing
+                        checked: (rootRef && rootRef.appState.config) ? !!rootRef.appState.config.auto_check_updates : true
+                    }
+                }
+            }
+
+            Label {
+                text: "Repozytorium GitHub do aktualizacji"
+                font.bold: true
+            }
+            TextField {
+                id: githubRepoField
+                width: parent.width
+                placeholderText: "ihusky02/SmartLinux-Touch"
+                text: (rootRef && rootRef.appState.config && rootRef.appState.config.github_repo)
+                      ? rootRef.appState.config.github_repo
+                      : "ihusky02/SmartLinux-Touch"
+            }
+
+            Label {
+                text: "Katalog główny dla dostępu do plików (puste = katalog domowy)"
+                font.bold: true
+            }
+            TextField {
+                id: filesRootField
+                width: parent.width
+                placeholderText: "/home/phablet"
+                text: (rootRef && rootRef.appState.config && rootRef.appState.config.files_root)
+                      ? rootRef.appState.config.files_root
+                      : ""
+            }
+
+            Button {
+                width: parent.width
+                text: "Sprawdź aktualizacje (GitHub Releases)"
+                color: LomiriColors.blue
+                onClicked: pageStack.push(Qt.resolvedUrl("UpdatesPage.qml"), { rootRef: rootRef })
             }
 
             Button {
