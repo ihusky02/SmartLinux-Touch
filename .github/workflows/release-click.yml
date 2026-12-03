@@ -102,6 +102,7 @@ jobs:
       - name: Build arm64 Click package with Clickable
         env:
           CLICKABLE_FRAMEWORK: ${{ steps.meta.outputs.framework }}
+          CLICKABLE_DOCKER_COMMAND: docker
         run: |
           clickable build --arch arm64 --clean --skip-review --non-interactive
 
